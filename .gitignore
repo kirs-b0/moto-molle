@@ -1,0 +1,16 @@
+# Generated 3D meshes & renders
+*.stl
+*.STL
+*.3mf
+*.3MF
+*.off
+*.dxf
+*.svg
+*.csg
+*.png
+
+# OS & editor artifacts
+.DS_Store
+Thumbs.db
+*.swp
+*~

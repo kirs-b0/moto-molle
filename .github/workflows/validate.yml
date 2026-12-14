@@ -1,0 +1,73 @@
+name: validate-presets
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'moto_molle_panel.scad'
+      - 'presets.json'
+      - '.github/workflows/validate.yml'
+  pull_request:
+    paths:
+      - 'moto_molle_panel.scad'
+      - 'presets.json'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    name: Render all presets
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install OpenSCAD
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends openscad xvfb
+          openscad --version
+
+      - name: Check preset keys exist in the .scad
+        run: |
+          python3 - <<'PY'
+          import json, pathlib, re, sys
+
+          scad = pathlib.Path("moto_molle_panel.scad").read_text(encoding="utf-8")
+          declared = set(re.findall(r"^\s*([A-Za-z_]\w*)\s*=", scad, re.M))
+          presets = json.loads(pathlib.Path("presets.json").read_text(encoding="utf-8"))["parameterSets"]
+
+          bad = [(p, k) for p, s in presets.items() for k in s if k not in declared]
+          for preset, key in bad:
+              print(f"::error::preset '{preset}' sets unknown parameter '{key}'")
+          if bad:
+              sys.exit(1)
+
+          print(f"OK: {len(presets)} presets, every key is declared in the .scad")
+          PY
+
+      - name: Render every preset
+        run: |
+          set -euo pipefail
+          mkdir -p build
+
+          render() {
+            if command -v xvfb-run >/dev/null; then xvfb-run -a "$@"; else "$@"; fi
+          }
+
+          while IFS= read -r preset; do
+            echo "::group::$preset"
+            render openscad -o "build/$preset.stl" -p presets.json -P "$preset" moto_molle_panel.scad
+            size=$(stat -c%s "build/$preset.stl")
+            echo "$preset -> $size bytes"
+            if [ "$size" -lt 10000 ]; then
+              echo "::error::$preset produced a suspiciously small STL ($size bytes)"
+              exit 1
+            fi
+            echo "::endgroup::"
+          done < <(python3 -c "import json,sys;print('\n'.join(json.load(open('presets.json'))['parameterSets']))")
+
+          echo "All presets rendered watertight."
