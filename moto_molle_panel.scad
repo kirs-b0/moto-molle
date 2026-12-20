@@ -1,28 +1,33 @@
 // ============================================================================
-// MotoMOLLE - Parametric Motorcycle & Vehicle MOLLE/PALS Panel Generator
+// MotoMOLLE - Parametric Motorcycle & Vehicle MOLLE/PALS Panel & Insert System
 // ============================================================================
 // Pure native OpenSCAD (zero external dependencies).
 // Compatible with OpenSCAD 2021.01+, MakerWorld Parametric Model Maker,
 // and openscad-wasm web customizers.
 //
-// License: MIT (see LICENSE)
-// Author: kirs-b0  |  Version: 1.0.0
+// License: MIT (or CC0 1.0 - adjust before publishing)
 // Print Orientation: Flat front face down on build plate (Z = 0),
 //                    back stiffening ribs facing up (+Z), no supports needed
-//                    for standard/male panels.
+//                    for standard/male panels or any slot insert style.
 // ============================================================================
+
+/* [0. Output Selection] */
+// Select which part(s) to generate (Insert auto-links to all Panel slot & thickness params)
+render_mode = "panel"; // [panel:MOLLE Panel Only, insert:MOLLE Slot Insert Only, both_plate:Panel + Insert Side-by-Side]
 
 /* [1. Overall Dimensions] */
 // Size calculation mode
 size_mode = "grid"; // [grid:By MOLLE Grid Count, fixed:Fit Inside Target mm]
-// Number of MOLLE columns (used in "grid" mode)
+// Number of MOLLE columns (used in "grid" mode, or in "fixed" mode when fixed_lock_grid = true)
 cols = 5; // [1:1:12]
-// Number of MOLLE rows (used in "grid" mode)
+// Number of MOLLE rows (used in "grid" mode, or in "fixed" mode when fixed_lock_grid = true)
 rows = 4; // [1:1:12]
-// Target total width in mm (used in "fixed" mode)
+// Target width in mm (used in "fixed" mode; defines core tile width when joint_sizing_mode = "extend_outer")
 target_width = 220; // [60:1:500]
-// Target total height in mm (used in "fixed" mode)
+// Target height in mm (used in "fixed" mode; defines core tile height when joint_sizing_mode = "extend_outer")
 target_height = 180; // [60:1:500]
+// [fixed] Lock MOLLE grid to cols x rows inside target size (prevents slot-count jumps during multi-tile splicing)
+fixed_lock_grid = false;
 // Plate thickness in mm (4.5-6.0 recommended for motorcycle vibration)
 panel_thickness = 5.0; // [2.5:0.5:12.0]
 // Minimum solid border on flat/joint left & right edges (mm)
@@ -45,6 +50,12 @@ bar_width_y = 12.7; // [6.0:0.1:30.0]
 slit_height = 6.0; // [3.5:0.5:10.0]
 // Vertical pitch between slits in "lasercut_slit" mode (mm) - 25.4 is standard 1"
 slit_pitch_y = 25.4; // [18.0:0.1:38.1]
+// [tie_combo] Inter-row strap / zip-tie slot width (mm, auto-clamped to keep >=4mm bar)
+combo_slot_width = 4.0; // [2.0:0.5:10.0]
+// [tie_combo] Inter-row strap / zip-tie slot length (mm)
+combo_slot_length = 16.0; // [6.0:1.0:38.0]
+// [tie_combo] Number of secondary slots per column (1 = centered strap slot, 2 = paired zip-tie slots)
+combo_slot_per_col = 1; // [1:1:2]
 // Internal cutout corner radius to reduce stress concentration (mm)
 slot_corner_r = 2.5; // [0.0:0.5:6.0]
 // Extra opening clearance for FDM horizontal hole shrinkage (mm)
@@ -83,12 +94,16 @@ tie_slot_l = 22.0; // [10.0:1.0:45.0]
 tie_slot_spacing = 38.1; // [20.0:0.1:60.0]
 
 /* [5. Motorcycle Bolted Lap-Joint (Tiling)] */
+// How lap-joint flanges affect fixed target_width / target_height
+joint_sizing_mode = "extend_outer"; // [extend_outer:Extend Outward (Preserve Core & MOLLE Grid), fit_inside:Fit Inside Target Size (Strict Print-Bed Limit)]
 // Overlap flange width for male/female tiling edges (mm)
 joint_overlap = 14.0; // [10.0:0.5:25.0]
-// Corner handling when two adjacent edges are both lap joints (e.g. 2x2 or L-shape tiling)
+// Same-gender (M+M / F+F) adjacent joint corner handling (mixed M+F corners auto-clear)
 joint_corner_style = "relief"; // [relief:Corner Relief Cutout (Universal), bolted:Bolted Overlap Corner (2x2 Center Lock)]
 // Bolt clearance hole diameter (mm) - 4.3 for M4, 5.3 for M5
 joint_screw_d = 4.3; // [3.2:0.1:6.5]
+// Bolt distribution reference along joint edges (pals guarantees 100% alignment across mixed-edge tiles)
+joint_bolt_span_ref = "pals"; // [pals:Align to PALS Grid (Guaranteed Multi-Tile Match), core:Align to Core Edge Span]
 // Center-to-center spacing of joint bolts along edge (mm)
 joint_screw_spacing = 40.0; // [20.0:1.0:80.0]
 // Fastener pocket style on lap-joint flanges
@@ -97,8 +112,16 @@ joint_nut_style = "cs_and_hex"; // [through:Plain Through-Hole, countersunk:Coun
 joint_tolerance = 0.25; // [0.05:0.05:0.6]
 
 /* [6. Corners & Chamfers] */
-// Outer corner profile (joint-adjacent corners stay square automatically)
+// Global default outer corner profile
 corner_style = "round"; // [round:Rounded, chamfer:45-deg Chamfered, square:Square]
+// Top-Left corner override (auto = follow global, square if touching a joint edge)
+corner_tl = "auto"; // [auto:Auto (Follow Global), round:Rounded, chamfer:45-deg Chamfered, square:Square]
+// Top-Right corner override
+corner_tr = "auto"; // [auto:Auto (Follow Global), round:Rounded, chamfer:45-deg Chamfered, square:Square]
+// Bottom-Left corner override
+corner_bl = "auto"; // [auto:Auto (Follow Global), round:Rounded, chamfer:45-deg Chamfered, square:Square]
+// Bottom-Right corner override
+corner_br = "auto"; // [auto:Auto (Follow Global), round:Rounded, chamfer:45-deg Chamfered, square:Square]
 // Outer corner radius or chamfer leg size (mm)
 corner_radius = 8.0; // [0.0:0.5:25.0]
 // Top face (+Z) edge & cutout safety chamfer (mm)
@@ -136,7 +159,51 @@ rib_end_chamfer = true;
 // Horizontal slope length at each free rib end (mm)
 rib_end_taper = 4.0; // [1.0:0.5:20.0]
 
-/* [8. Quality] */
+/* [8. MOLLE Slot Insert (Linked to Panel)] */
+// Insert mounting / retention mechanism
+insert_mount_style = "drop_in"; // [drop_in:Drop-In Backplate (Bolted), clamp_both:Two-Piece Clamp (Front + Back), snap_fit:Snap-Fit Compliant Clips]
+// Number of MOLLE columns spanned by the insert (2+ prevents rotation under heavy load)
+insert_span_cols = 1; // [1:1:3]
+// Per-side fit clearance between insert boss and panel MOLLE opening (mm)
+insert_clearance = 0.3; // [0.05:0.05:1.0]
+// Thickness of backing / clamping flange plate (mm)
+insert_base_thickness = 3.0; // [1.5:0.5:8.0]
+// Flange overhang beyond the MOLLE opening on each side (mm, auto-clamped if insert_clamp_to_pitch = true)
+insert_flange_margin = 3.5; // [1.5:0.5:12.0]
+// Clamp flange width/height inside pitch_x x pitch_y so adjacent inserts never collide
+insert_clamp_to_pitch = true;
+// Minimum total clearance gap between two adjacent insert flanges (mm)
+insert_neighbor_gap = 0.6; // [0.2:0.1:2.0]
+// Extra standoff height proud of the panel face (0 = flush/clamping, >0 = raised mount pad, mm)
+insert_extra_height = 0.0; // [0.0:0.5:25.0]
+// Clamping recess under panel_thickness when extra_height = 0 so bolts pinch the panel tight (mm)
+insert_clamp_gap = 0.25; // [0.0:0.05:1.0]
+// Linked avoidance when panel back stiffening ribs are enabled
+insert_rib_clearance = "auto"; // [auto:Auto Avoid Back Ribs, over_rib:Snap Over Rib Height, off:Off (Flat / Rib-Free Slot)]
+// Per-side clearance for backplate rib relief channels (mm)
+insert_rib_gap = 0.35; // [0.15:0.05:1.0]
+// [snap_fit] Snap-fit clip axis (auto avoids active rib direction)
+insert_snap_axis = "auto"; // [auto:Auto (Avoid Rib Axis), x:X-Axis Only (±X Ends), y:Y-Axis Only (±Y Sides), xy:4-Way (±X & ±Y)]
+// [snap_fit] Retention barb overhang per side (mm)
+insert_snap_hook = 1.1; // [0.6:0.1:2.5]
+// [snap_fit] Extra Z clearance above panel thickness before barb flares out (ensures clean latch, mm)
+insert_snap_z_clearance = 0.35; // [0.0:0.05:2.0]
+// Mounting hole type on the insert
+insert_hole_type = "hex_nut"; // [none:Solid Blank (No Holes), through:Through-Hole, countersunk:Countersunk, hex_nut:Hex Nut Trap, heat_set:Heat-Set Insert Bore]
+// Which face holds the hex nut / countersink / heat-set pocket (auto = standard orientation)
+insert_hole_side = "auto"; // [auto:Auto (Default), boss_side:Boss / Clip Side (+Z), flange_side:Flange Side (Z=0)]
+// Bolt clearance hole diameter (mm) - 3.3 for M3, 4.3 for M4, 5.3 for M5
+insert_hole_d = 4.3; // [2.2:0.1:10.0]
+// [heat_set] Brass heat-set insert bore diameter (mm) - 4.6 for M3, 5.6 for M4, 6.4 for M5
+insert_heatset_d = 5.6; // [3.0:0.1:10.0]
+// [heat_set] Heat-set bore depth from top face (mm)
+insert_heatset_depth = 6.0; // [2.0:0.5:15.0]
+// Number of mounting holes along X (1 = centered, 2 = symmetric pair)
+insert_hole_count = 1; // [1:1:2]
+// Center-to-center spacing when insert_hole_count = 2 (mm)
+insert_hole_spacing = 16.0; // [8.0:0.5:80.0]
+
+/* [9. Quality] */
 // Curve resolution
 $fn = 32; // [16:4:64]
 
@@ -152,10 +219,16 @@ function edge_feat_w(edge) =
     (edge == "paracord") ? paracord_hole_d :
     (edge == "tie_slot") ? tie_slot_w : 0;
 
-// Total minimum border from PALS grid outer edge to panel outer edge on a given side
-function edge_min_border(edge, base_margin) =
+// Resolve per-corner style (double-joint corners stay square for joint_corner_style)
+function resolve_corner_style(override, edge_a, edge_b) =
+    (is_joint(edge_a) && is_joint(edge_b)) ? "square" :
+    (override != "auto")                   ? override :
+    (is_joint(edge_a) || is_joint(edge_b)) ? "square" :
+                                             corner_style;
+
+// Core border from PALS grid outer edge to core board edge (excluding lap-joint flange)
+function core_min_border(edge, base_margin) =
     is_hole_edge(edge) ? (max(2.5, edge_hole_pals_gap) + edge_feat_w(edge) + max(2.0, edge_hole_outer_wall)) :
-    is_joint(edge)     ? (base_margin + joint_overlap) :
                          base_margin;
 
 // Symmetrically pick k unique indices from [0 .. m-1] (k < 0 means all)
@@ -165,15 +238,20 @@ function pick_indices(m, k) =
     (k == 1)           ? [floor((m - 1) / 2)] :
                          [for (i = [0 : k - 1]) round(i * (m - 1) / (k - 1))];
 
-min_border_top    = edge_min_border(edge_top,    min_margin_y);
-min_border_bottom = edge_min_border(edge_bottom, min_margin_y);
-min_border_left   = edge_min_border(edge_left,   min_margin_x);
-min_border_right  = edge_min_border(edge_right,  min_margin_x);
+core_border_top    = core_min_border(edge_top,    min_margin_y);
+core_border_bottom = core_min_border(edge_bottom, min_margin_y);
+core_border_left   = core_min_border(edge_left,   min_margin_x);
+core_border_right  = core_min_border(edge_right,  min_margin_x);
 
 ext_top    = is_joint(edge_top)    ? joint_overlap : 0;
 ext_bottom = is_joint(edge_bottom) ? joint_overlap : 0;
 ext_left   = is_joint(edge_left)   ? joint_overlap : 0;
 ext_right  = is_joint(edge_right)  ? joint_overlap : 0;
+
+min_border_top    = core_border_top    + ext_top;
+min_border_bottom = core_border_bottom + ext_bottom;
+min_border_left   = core_border_left   + ext_left;
+min_border_right  = core_border_right  + ext_right;
 
 // Effective pitch & opening dimensions per MOLLE style
 eff_slot_w = slot_width + slot_clearance;
@@ -182,7 +260,7 @@ eff_slot_h = (molle_style == "lasercut_slit") ? (slit_height + slot_clearance) :
 pitch_x = slot_width + bar_width_x;
 pitch_y = (molle_style == "lasercut_slit") ? slit_pitch_y : (slot_height + bar_width_y);
 
-// Solid bar width between rows/cols (used for rib width clamping)
+// Solid bar width between rows/cols (used for rib & combo-slot width clamping)
 eff_bar_y = (molle_style == "lasercut_slit") ? (slit_pitch_y - eff_slot_h) : (bar_width_y - slot_clearance);
 eff_bar_x = bar_width_x - slot_clearance;
 
@@ -193,14 +271,20 @@ function raw_grid_h(r) = (molle_style == "lasercut_slit")
     : (r * pitch_y - bar_width_y);
 
 // Resolve effective column & row counts
-avail_grid_w = target_width  - min_border_left   - min_border_right;
-avail_grid_h = target_height - min_border_bottom - min_border_top;
+// In "extend_outer" mode, target_width/height define the core tile size so lap-joint flanges extend outward
+// without shrinking the MOLLE grid or desynchronizing multi-tile seams.
+avail_grid_w = (joint_sizing_mode == "extend_outer")
+    ? (target_width  - core_border_left   - core_border_right)
+    : (target_width  - min_border_left    - min_border_right);
+avail_grid_h = (joint_sizing_mode == "extend_outer")
+    ? (target_height - core_border_bottom - core_border_top)
+    : (target_height - min_border_bottom  - min_border_top);
 
-calc_cols = (size_mode == "fixed")
+calc_cols = (size_mode == "fixed" && !fixed_lock_grid)
     ? max(1, floor((avail_grid_w + bar_width_x + eps) / pitch_x))
     : max(1, floor(cols));
 
-calc_rows = (size_mode == "fixed")
+calc_rows = (size_mode == "fixed" && !fixed_lock_grid)
     ? max(1, (molle_style == "lasercut_slit")
         ? floor((avail_grid_h - slit_height + eps) / pitch_y)
         : floor((avail_grid_h + bar_width_y + eps) / pitch_y))
@@ -209,27 +293,46 @@ calc_rows = (size_mode == "fixed")
 grid_w = raw_grid_w(calc_cols);
 grid_h = raw_grid_h(calc_rows);
 
-min_outer_w = grid_w + min_border_left   + min_border_right;
-min_outer_h = grid_h + min_border_bottom + min_border_top;
+min_core_w  = grid_w + core_border_left  + core_border_right;
+min_core_h  = grid_h + core_border_bottom + core_border_top;
+min_outer_w = min_core_w + ext_left   + ext_right;
+min_outer_h = min_core_h + ext_bottom + ext_top;
 
-outer_w = (size_mode == "fixed") ? max(target_width,  min_outer_w) : min_outer_w;
-outer_h = (size_mode == "fixed") ? max(target_height, min_outer_h) : min_outer_h;
+outer_w = (size_mode == "fixed")
+    ? ((joint_sizing_mode == "extend_outer")
+        ? (max(target_width,  min_core_w) + ext_left + ext_right)
+        : max(target_width,   min_outer_w))
+    : min_outer_w;
+outer_h = (size_mode == "fixed")
+    ? ((joint_sizing_mode == "extend_outer")
+        ? (max(target_height, min_core_h) + ext_bottom + ext_top)
+        : max(target_height,  min_outer_h))
+    : min_outer_h;
 
-// Extra slack in fixed mode distributed evenly around the centered MOLLE grid
-slack_x = (outer_w - min_outer_w) / 2;
-slack_y = (outer_h - min_outer_h) / 2;
+// Core area (everything inside lap-joint flanges):
+// Keep symmetrically centered at [0, 0] whenever slack absorbs asymmetric edge borders (e.g. tie_slot vs joint).
+eff_core_w = outer_w - ext_left - ext_right;
+eff_core_h = outer_h - ext_bottom - ext_top;
+
+core_x_min = (eff_core_w / 2 >= grid_w / 2 + max(core_border_left, core_border_right))
+    ? (-eff_core_w / 2)
+    : ((grid_w / 2 + core_border_left > eff_core_w / 2)
+        ? (-grid_w / 2 - core_border_left)
+        : ( grid_w / 2 + core_border_right - eff_core_w));
+core_x_max = core_x_min + eff_core_w;
+
+core_y_min = (eff_core_h / 2 >= grid_h / 2 + max(core_border_bottom, core_border_top))
+    ? (-eff_core_h / 2)
+    : ((grid_h / 2 + core_border_bottom > eff_core_h / 2)
+        ? (-grid_h / 2 - core_border_bottom)
+        : ( grid_h / 2 + core_border_top - eff_core_h));
+core_y_max = core_y_min + eff_core_h;
 
 // Full panel bounding box (MOLLE grid stays centered at [0, 0])
-x_min = -grid_w / 2 - min_border_left   - slack_x;
-x_max =  grid_w / 2 + min_border_right  + slack_x;
-y_min = -grid_h / 2 - min_border_bottom - slack_y;
-y_max =  grid_h / 2 + min_border_top    + slack_y;
-
-// Core area (everything inside lap-joint flanges)
-core_x_min = x_min + ext_left;
-core_x_max = x_max - ext_right;
-core_y_min = y_min + ext_bottom;
-core_y_max = y_max - ext_top;
+x_min = core_x_min - ext_left;
+x_max = core_x_max + ext_right;
+y_min = core_y_min - ext_bottom;
+y_max = core_y_max + ext_top;
 
 core_w  = core_x_max - core_x_min;
 core_h  = core_y_max - core_y_min;
@@ -247,20 +350,89 @@ joint_cs_head_d   = joint_screw_d * 1.9;
 joint_rib_clear_d = max(joint_nut_r_cir * 2, joint_cs_head_d) + 2.0;
 
 // Helper to compute bolt positions centered at `center_pos` along a joint edge of span `span`
-function joint_bolt_positions(span, center_pos) =
+function joint_bolt_positions(span, center_pos, end_pad = joint_screw_d * 3) =
     let(
-        usable = max(0, span - joint_screw_d * 3),
+        usable = max(0, span - end_pad),
         n      = max(2, floor(usable / joint_screw_spacing) + 1),
         step   = (n > 1) ? min(joint_screw_spacing, usable / (n - 1)) : 0
     )
     [for (i = [0 : n - 1]) center_pos + (i - (n - 1) / 2) * step];
 
+// Single source of truth for X/Y lap-joint bolt coordinates (shared by cutouts & rib clearances)
+function joint_bolt_xs() =
+    (joint_bolt_span_ref == "pals")
+        ? joint_bolt_positions(grid_w, 0, joint_screw_d * 2)
+        : joint_bolt_positions(core_w, core_cx, joint_screw_d * 3);
+
+function joint_bolt_ys() =
+    (joint_bolt_span_ref == "pals")
+        ? joint_bolt_positions(grid_h, 0, joint_screw_d * 2)
+        : joint_bolt_positions(core_h, core_cy, joint_screw_d * 3);
+
+// Linked MOLLE Slot Insert derived dimensions
+ins_cols     = max(1, floor(insert_span_cols));
+ins_boss_w   = max(4.0, eff_slot_w - 2 * insert_clearance);
+ins_boss_h   = max(3.0, eff_slot_h - 2 * insert_clearance);
+ins_boss_r   = max(0.4, slot_corner_r - insert_clearance);
+ins_eff_margin_x = insert_clamp_to_pitch
+    ? min(insert_flange_margin, max(1.0, (eff_bar_x - insert_neighbor_gap) / 2))
+    : insert_flange_margin;
+ins_eff_margin_y = insert_clamp_to_pitch
+    ? min(insert_flange_margin, max(1.0, (eff_bar_y - insert_neighbor_gap) / 2))
+    : insert_flange_margin;
+ins_flange_w = (ins_cols - 1) * pitch_x + eff_slot_w + 2 * ins_eff_margin_x;
+ins_flange_h = eff_slot_h + 2 * ins_eff_margin_y;
+ins_flange_r = min(max(1.5, slot_corner_r + min(ins_eff_margin_x, ins_eff_margin_y) * 0.5), min(ins_flange_w, ins_flange_h) / 2 - eps);
+
+// Linked back-rib avoidance calculations for inserts
+ins_ribs_active = enable_back_ribs && (rib_height > eps) && (rib_width > eps) && (insert_rib_clearance != "off");
+ins_has_x_rib   = ins_ribs_active && (rib_direction == "x" || rib_direction == "xy" || perimeter_rib_mode == "full_frame");
+ins_has_y_rib   = ins_ribs_active && (rib_direction == "y" || rib_direction == "xy" || perimeter_rib_mode == "full_frame");
+ins_w_x_bar     = min(rib_width, max(2.0, eff_bar_y - 2 * eff_top_ch - 0.4));
+ins_w_y_bar     = min(rib_width, max(2.0, eff_bar_x - 2 * eff_top_ch - 0.4));
+ins_back_base_h = (ins_ribs_active && insert_rib_clearance == "auto")
+    ? max(insert_base_thickness, rib_height + insert_rib_gap + 1.6)
+    : insert_base_thickness;
+
+ins_eff_snap_axis = (insert_snap_axis != "auto")
+    ? insert_snap_axis
+    : ((ins_ribs_active && insert_rib_clearance == "auto" && rib_direction == "y") ? "y" : "x");
+ins_shoulder_x  = max(0, (eff_bar_x - ins_w_y_bar) / 2 - 0.25);
+ins_shoulder_y  = max(0, (eff_bar_y - ins_w_x_bar) / 2 - 0.25);
+ins_snap_z_span = (ins_ribs_active && insert_rib_clearance == "over_rib")
+    ? (panel_thickness + rib_height)
+    : panel_thickness;
+ins_eff_hook_x  = (ins_ribs_active && insert_rib_clearance == "auto" && ins_has_y_rib && ins_shoulder_x >= 0.5)
+    ? min(insert_snap_hook, ins_shoulder_x)
+    : insert_snap_hook;
+ins_eff_hook_y  = (ins_ribs_active && insert_rib_clearance == "auto" && ins_has_x_rib && ins_shoulder_y >= 0.5)
+    ? min(insert_snap_hook, ins_shoulder_y)
+    : insert_snap_hook;
+
 // Diagnostic info in OpenSCAD console
-echo(str("MotoMOLLE | Mode: ", size_mode, " | Style: ", molle_style));
-echo(str("MotoMOLLE | Grid: ", calc_cols, " cols x ", calc_rows, " rows"));
-echo(str("MotoMOLLE | Final Size: ", outer_w, " x ", outer_h, " x ", panel_thickness, " mm"));
-if (size_mode == "fixed" && (target_width < min_outer_w - eps || target_height < min_outer_h - eps)) {
-    echo(str("WARNING: target_width/height too small for 1x1 grid + borders. Expanded to ", outer_w, " x ", outer_h, " mm."));
+echo(str("MotoMOLLE | Render: ", render_mode, " | Mode: ", size_mode, " | Style: ", molle_style));
+echo(str("MotoMOLLE | Grid: ", calc_cols, " cols x ", calc_rows, " rows | Core: ", core_w, " x ", core_h, " mm | Outer (w/ joints): ", outer_w, " x ", outer_h, " x ", panel_thickness, " mm"));
+if (render_mode != "panel") {
+    echo(str("MotoMOLLE | Insert: ", insert_mount_style, " (", ins_cols, " col, rib_clear=", insert_rib_clearance,
+             (insert_mount_style == "snap_fit" ? str(", snap_axis=", ins_eff_snap_axis) : ""),
+             ") | Boss: ", ins_boss_w, " x ", ins_boss_h, " mm | Flange: ", ins_flange_w, " x ", ins_flange_h, " mm (margins ", ins_eff_margin_x, "/", ins_eff_margin_y, " mm)"));
+    if (ins_flange_w > ins_cols * pitch_x - eps || ins_flange_h > pitch_y - eps) {
+        echo("WARNING: Insert flange exceeds pitch_x/pitch_y! Enable insert_clamp_to_pitch or reduce insert_flange_margin to avoid neighbor collision.");
+    }
+    if (insert_mount_style == "snap_fit" && ins_ribs_active && insert_rib_clearance == "auto") {
+        if ((ins_eff_snap_axis == "x" || ins_eff_snap_axis == "xy") && ins_has_y_rib && ins_shoulder_x < 0.5) {
+            echo("WARNING: Y-rib leaves <0.5mm flat shoulder for ±X snap clips. Switch insert_snap_axis to 'y' or insert_rib_clearance to 'over_rib'.");
+        }
+        if ((ins_eff_snap_axis == "y" || ins_eff_snap_axis == "xy") && ins_has_x_rib && ins_shoulder_y < 0.5) {
+            echo("WARNING: X-rib leaves <0.5mm flat shoulder for ±Y snap clips. Switch insert_snap_axis to 'x' or insert_rib_clearance to 'over_rib'.");
+        }
+    }
+}
+if (size_mode == "fixed" && (
+    (joint_sizing_mode == "extend_outer" && (target_width < min_core_w - eps || target_height < min_core_h - eps)) ||
+    (joint_sizing_mode == "fit_inside"   && (target_width < min_outer_w - eps || target_height < min_outer_h - eps))
+)) {
+    echo(str("WARNING: target_width/height too small for 1x1 grid + borders. Expanded to Core ", core_w, " x ", core_h, " mm (Outer ", outer_w, " x ", outer_h, " mm)."));
 }
 
 // ============================================================================
@@ -330,17 +502,17 @@ module corner_piece_2d(cx, cy, sx, sy, style, r) {
 }
 
 // ============================================================================
-// Core 2D Geometry Modules
+// Core 2D Geometry Modules (Panel)
 // ============================================================================
 
-// Outer panel silhouette (joint-adjacent corners stay square for seamless tiling)
+// Outer panel silhouette with independent 4-corner overrides
 module outer_profile_2d() {
     cr = min(max(0, corner_radius), min(outer_w, outer_h) / 2 - 1);
 
-    st_bl = (is_joint(edge_bottom) || is_joint(edge_left))  ? "square" : corner_style;
-    st_br = (is_joint(edge_bottom) || is_joint(edge_right)) ? "square" : corner_style;
-    st_tr = (is_joint(edge_top)    || is_joint(edge_right)) ? "square" : corner_style;
-    st_tl = (is_joint(edge_top)    || is_joint(edge_left))  ? "square" : corner_style;
+    st_bl = resolve_corner_style(corner_bl, edge_bottom, edge_left);
+    st_br = resolve_corner_style(corner_br, edge_bottom, edge_right);
+    st_tr = resolve_corner_style(corner_tr, edge_top,    edge_right);
+    st_tl = resolve_corner_style(corner_tl, edge_top,    edge_left);
 
     hull() {
         corner_piece_2d(x_min, y_min, -1, -1, st_bl, cr);
@@ -392,16 +564,24 @@ module molle_cutouts_2d() {
             }
         }
 
-        // Secondary zip-tie slots in horizontal bars between rows (tie_combo)
-        if (molle_style == "tie_combo" && calc_rows >= 2 && bar_width_y >= 9.0) {
-            zt_w = min(4.2, bar_width_y - 4.8);
-            zt_l = min(14.0, slot_width * 0.55);
+        // Parametric secondary strap / zip-tie slots in horizontal bars (tie_combo)
+        if (molle_style == "tie_combo" && calc_rows >= 2 && eff_bar_y >= 6.0) {
+            zt_w = min(max(1.5, combo_slot_width), eff_bar_y - 4.0);
             for (c = [0 : calc_cols - 1]) {
                 cx = (c - (calc_cols - 1) / 2) * pitch_x;
                 for (r = [0 : calc_rows - 2]) {
                     hy = (r - (calc_rows - 2) / 2) * pitch_y;
-                    translate([cx, hy])
-                        tie_slot_2d(zt_l, zt_w);
+                    if (combo_slot_per_col == 2) {
+                        bridge = max(4.0, eff_slot_w * 0.22);
+                        max_l  = max(zt_w, (eff_slot_w - bridge) / 2);
+                        zt_l   = min(max(zt_w, combo_slot_length), max_l);
+                        dx     = (bridge + zt_l) / 2;
+                        translate([cx - dx, hy]) tie_slot_2d(zt_l, zt_w);
+                        translate([cx + dx, hy]) tie_slot_2d(zt_l, zt_w);
+                    } else {
+                        zt_l = min(max(zt_w, combo_slot_length), eff_slot_w);
+                        translate([cx, hy]) tie_slot_2d(zt_l, zt_w);
+                    }
                 }
             }
         }
@@ -484,23 +664,22 @@ module plate_2d() {
 // 2D clearance around female lap-joint bolts (edges + bolted corners) for extended ribs
 module female_joint_bolt_clearance_2d() {
     if (edge_right == "joint_female") {
-        for (py = joint_bolt_positions(core_h, core_cy))
+        for (py = joint_bolt_ys())
             translate([core_x_max + ext_right / 2, py]) circle(d = joint_rib_clear_d);
     }
     if (edge_left == "joint_female") {
-        for (py = joint_bolt_positions(core_h, core_cy))
+        for (py = joint_bolt_ys())
             translate([core_x_min - ext_left / 2, py]) circle(d = joint_rib_clear_d);
     }
     if (edge_top == "joint_female") {
-        for (px = joint_bolt_positions(core_w, core_cx))
+        for (px = joint_bolt_xs())
             translate([px, core_y_max + ext_top / 2]) circle(d = joint_rib_clear_d);
     }
     if (edge_bottom == "joint_female") {
-        for (px = joint_bolt_positions(core_w, core_cx))
+        for (px = joint_bolt_xs())
             translate([px, core_y_min - ext_bottom / 2]) circle(d = joint_rib_clear_d);
     }
 
-    // Center bolt clearance on (female, female) corners in "bolted" mode
     if (joint_corner_style == "bolted") {
         if (edge_top == "joint_female" && edge_right == "joint_female")
             translate([core_x_max + ext_right / 2, core_y_max + ext_top / 2]) circle(d = joint_rib_clear_d);
@@ -533,18 +712,20 @@ module joint_corner_relief_2d() {
 }
 
 // ============================================================================
-// 3D Geometry Modules
+// 3D Geometry Modules (Panel)
 // ============================================================================
 
 // Fast chamfered plate extrusion using stepped offset() slices (NO minkowski)
-module extrude_chamfered_plate() {
-    mid_h = panel_thickness - eff_bot_ch - eff_top_ch;
+module extrude_chamfered_plate(total_h = panel_thickness, bot_ch = eff_bot_ch, top_ch = eff_top_ch) {
+    bc = min(max(0, bot_ch), total_h * 0.4);
+    tc = min(max(0, top_ch), total_h * 0.4);
+    mid_h = total_h - bc - tc;
 
     union() {
-        if (eff_bot_ch > eps) {
-            sh = eff_bot_ch / chamfer_steps;
+        if (bc > eps) {
+            sh = bc / chamfer_steps;
             for (i = [0 : chamfer_steps - 1]) {
-                d = -eff_bot_ch * (1 - (i + 0.5) / chamfer_steps);
+                d = -bc * (1 - (i + 0.5) / chamfer_steps);
                 translate([0, 0, i * sh])
                     linear_extrude(height = sh + eps)
                         offset(delta = d)
@@ -552,15 +733,15 @@ module extrude_chamfered_plate() {
             }
         }
 
-        translate([0, 0, eff_bot_ch])
-            linear_extrude(height = mid_h + (eff_top_ch > eps ? eps : 0))
+        translate([0, 0, bc])
+            linear_extrude(height = mid_h + (tc > eps ? eps : 0))
                 children();
 
-        if (eff_top_ch > eps) {
-            sh = eff_top_ch / chamfer_steps;
+        if (tc > eps) {
+            sh = tc / chamfer_steps;
             for (i = [0 : chamfer_steps - 1]) {
-                d = -eff_top_ch * ((i + 0.5) / chamfer_steps);
-                z0 = (panel_thickness - eff_top_ch) + i * sh;
+                d = -tc * ((i + 0.5) / chamfer_steps);
+                z0 = (total_h - tc) + i * sh;
                 h_slice = sh + (i < chamfer_steps - 1 ? eps : 0);
                 translate([0, 0, z0])
                     linear_extrude(height = h_slice)
@@ -616,7 +797,7 @@ module lap_joint_cutouts_3d() {
         z_cut_h     = is_m ? (panel_thickness - z_cut_start + eps) : (half_t + joint_tolerance / 2 + eps);
         translate([core_x_max - joint_tolerance, y_min - eps, z_cut_start])
             cube([ext_right + joint_tolerance + 2 * eps, outer_h + 2 * eps, z_cut_h]);
-        for (py = joint_bolt_positions(core_h, core_cy))
+        for (py = joint_bolt_ys())
             joint_bolt_cutout_3d(core_x_max + ext_right / 2, py, is_m);
     }
 
@@ -626,7 +807,7 @@ module lap_joint_cutouts_3d() {
         z_cut_h     = is_m ? (panel_thickness - z_cut_start + eps) : (half_t + joint_tolerance / 2 + eps);
         translate([x_min - eps, y_min - eps, z_cut_start])
             cube([ext_left + joint_tolerance + 2 * eps, outer_h + 2 * eps, z_cut_h]);
-        for (py = joint_bolt_positions(core_h, core_cy))
+        for (py = joint_bolt_ys())
             joint_bolt_cutout_3d(core_x_min - ext_left / 2, py, is_m);
     }
 
@@ -636,7 +817,7 @@ module lap_joint_cutouts_3d() {
         z_cut_h     = is_m ? (panel_thickness - z_cut_start + eps) : (half_t + joint_tolerance / 2 + eps);
         translate([x_min - eps, core_y_max - joint_tolerance, z_cut_start])
             cube([outer_w + 2 * eps, ext_top + joint_tolerance + 2 * eps, z_cut_h]);
-        for (px = joint_bolt_positions(core_w, core_cx))
+        for (px = joint_bolt_xs())
             joint_bolt_cutout_3d(px, core_y_max + ext_top / 2, is_m);
     }
 
@@ -646,7 +827,7 @@ module lap_joint_cutouts_3d() {
         z_cut_h     = is_m ? (panel_thickness - z_cut_start + eps) : (half_t + joint_tolerance / 2 + eps);
         translate([x_min - eps, y_min - eps, z_cut_start])
             cube([outer_w + 2 * eps, ext_bottom + joint_tolerance + 2 * eps, z_cut_h]);
-        for (px = joint_bolt_positions(core_w, core_cx))
+        for (px = joint_bolt_xs())
             joint_bolt_cutout_3d(px, core_y_min - ext_bottom / 2, is_m);
     }
 
@@ -656,7 +837,6 @@ module lap_joint_cutouts_3d() {
             linear_extrude(height = panel_thickness + 2 * eps)
                 joint_corner_relief_2d();
     } else if (joint_corner_style == "bolted") {
-        // Add shared center lock bolt on same-gender (M+M or F+F) overlap corners
         if (is_joint(edge_top) && edge_top == edge_right)
             joint_bolt_cutout_3d(core_x_max + ext_right / 2, core_y_max + ext_top / 2, edge_top == "joint_male");
         if (is_joint(edge_top) && edge_top == edge_left)
@@ -672,7 +852,6 @@ module lap_joint_cutouts_3d() {
 // Parametric Top (+Z) Stiffening Ribs
 // ============================================================================
 
-// 2D cross-section of a single straight rib (X = width, Y = height starting at -eps)
 module rib_section_2d(w, h) {
     if (rib_profile == "triangle") {
         polygon([
@@ -701,7 +880,6 @@ module rib_section_2d(w, h) {
     }
 }
 
-// Single 3D profiled rib along X-axis with independent left/right end-taper control
 module profiled_rib_x_3d(len, w, h, taper_neg, taper_pos) {
     if (len > 1.0 && w > 0.5 && h > eps) {
         t_neg = (taper_neg && rib_end_taper > eps) ? min(rib_end_taper, len * 0.45) : 0;
@@ -729,7 +907,6 @@ module profiled_rib_x_3d(len, w, h, taper_neg, taper_pos) {
     }
 }
 
-// Continuous closed-loop rounded frame rib (zero corner stress-concentration notches)
 module continuous_frame_rib_3d(outer_fw, outer_fh, w, h, fr) {
     if (outer_fw > 2 * w + 2 && outer_fh > 2 * w + 2 && w > 0.5 && h > eps) {
         inner_r = max(1.0, fr - w);
@@ -780,19 +957,16 @@ module continuous_frame_rib_3d(outer_fw, outer_fh, w, h, fr) {
     }
 }
 
-// Full +Z stiffening rib assembly, safely clipped to solid plate & female joint bolt clearance
 module back_ribs_3d() {
     if (enable_back_ribs && rib_height > eps && rib_width > eps) {
         inset = eff_top_ch + 0.4;
 
-        // Safe clamped base widths
         avail_perim_x = min(core_x_max - grid_w / 2, -grid_w / 2 - core_x_min);
         avail_perim_y = min(core_y_max - grid_h / 2, -grid_h / 2 - core_y_min);
         w_perim = min(rib_width, max(2.0, min(avail_perim_x, avail_perim_y) - eff_top_ch - 1.2));
         w_x_bar = min(rib_width, max(2.0, eff_bar_y - 2 * eff_top_ch - 0.4));
         w_y_bar = min(rib_width, max(2.0, eff_bar_x - 2 * eff_top_ch - 0.4));
 
-        // Perimeter frame anchored cleanly around the MOLLE grid (clear of tie_slot bands)
         grid_clear_x  = grid_w / 2 + slot_clearance / 2 + eff_top_ch + 0.5;
         grid_clear_y  = grid_h / 2 + slot_clearance / 2 + eff_top_ch + 0.5;
         frame_outer_w = min(2 * min(core_x_max, -core_x_min) - 2 * inset, 2 * (grid_clear_x + w_perim));
@@ -802,37 +976,31 @@ module back_ribs_3d() {
         use_closed_frame = (perimeter_rib_mode == "full_frame") ||
                            (perimeter_rib_mode == "follow_dir" && rib_direction == "xy");
 
-        // Extension flags onto joint_female lap-joint flanges (flush with +Z back face)
         ext_rib_left   = rib_extend_to_joint && (edge_left   == "joint_female");
         ext_rib_right  = rib_extend_to_joint && (edge_right  == "joint_female");
         ext_rib_bottom = rib_extend_to_joint && (edge_bottom == "joint_female");
         ext_rib_top    = rib_extend_to_joint && (edge_top    == "joint_female");
 
-        // X-axis rib endpoints (left to right)
         rx_min = ext_rib_left  ? (x_min + inset) : (use_closed_frame ? (-frame_outer_w / 2 + w_perim * 0.5) : (core_x_min + inset));
         rx_max = ext_rib_right ? (x_max - inset) : (use_closed_frame ? ( frame_outer_w / 2 - w_perim * 0.5) : (core_x_max - inset));
         rx_mid = (rx_min + rx_max) / 2;
         rx_len = max(0, rx_max - rx_min);
 
-        // Y-axis rib endpoints (bottom to top)
         ry_min = ext_rib_bottom ? (y_min + inset) : (use_closed_frame ? (-frame_outer_h / 2 + w_perim * 0.5) : (core_y_min + inset));
         ry_max = ext_rib_top    ? (y_max - inset) : (use_closed_frame ? ( frame_outer_h / 2 - w_perim * 0.5) : (core_y_max - inset));
         ry_mid = (ry_min + ry_max) / 2;
         ry_len = max(0, ry_max - ry_min);
 
-        // Free-end taper flags (omit taper where rib fuses into closed frame)
         taper_x_neg = rib_end_chamfer && (!use_closed_frame || ext_rib_left);
         taper_x_pos = rib_end_chamfer && (!use_closed_frame || ext_rib_right);
         taper_y_neg = rib_end_chamfer && (!use_closed_frame || ext_rib_bottom);
         taper_y_pos = rib_end_chamfer && (!use_closed_frame || ext_rib_top);
 
-        // Allowed 2D clipping box (expands onto female joint flanges when enabled, stays clear of male flanges)
         clip_x_min = ext_rib_left   ? (x_min + 0.25) : (core_x_min + 0.25);
         clip_x_max = ext_rib_right  ? (x_max - 0.25) : (core_x_max - 0.25);
         clip_y_min = ext_rib_bottom ? (y_min + 0.25) : (core_y_min + 0.25);
         clip_y_max = ext_rib_top    ? (y_max - 0.25) : (core_y_max - 0.25);
 
-        // Available internal bar positions
         x_bar_ys = (molle_style == "lasercut_slit")
             ? [for (r = [0 : calc_rows - 1]) (r - (calc_rows - 1) / 2) * pitch_y]
             : (calc_rows >= 2
@@ -893,7 +1061,380 @@ module back_ribs_3d() {
 }
 
 // ============================================================================
-// Main Assembly
+// Linked Parametric MOLLE Slot Insert Modules
+// ============================================================================
+
+// Single MOLLE boss 2D footprint matching current molle_style & slot dimensions
+module insert_single_boss_2d() {
+    if (molle_style == "hex_hybrid") {
+        hex_slot_2d(ins_boss_w, ins_boss_h, ins_boss_r);
+    } else {
+        rounded_rect_2d(ins_boss_w, ins_boss_h, min(ins_boss_r, ins_boss_h / 2));
+    }
+}
+
+// Array of bosses for insert_span_cols columns
+module insert_bosses_2d() {
+    for (c = [0 : ins_cols - 1]) {
+        bx = (c - (ins_cols - 1) / 2) * pitch_x;
+        translate([bx, 0]) insert_single_boss_2d();
+    }
+}
+
+// Backing / clamping flange 2D silhouette
+module insert_flange_2d() {
+    rounded_rect_2d(ins_flange_w, ins_flange_h, ins_flange_r);
+}
+
+// Mounting hole X coordinates (single centered or symmetric pair)
+function insert_hole_xs() =
+    (insert_hole_count <= 1)
+        ? [0]
+        : let(
+            max_sp = max(insert_hole_d + 2.0, ins_flange_w - insert_hole_d - 6.0),
+            eff_sp = min(insert_hole_spacing, max_sp)
+          )
+          [-eff_sp / 2, eff_sp / 2];
+
+// Parameterized mounting holes for an insert body of height `part_h`
+// `role`: "single" (drop_in), "snap_fit", "clamp_back", or "clamp_front"
+module insert_holes_3d(part_h, role = "single") {
+    if (insert_hole_type != "none") {
+        nut_af    = insert_hole_d * 1.65 + 0.3;
+        nut_r_cir = (nut_af / 2) / cos(30);
+        nut_depth = min(part_h * 0.55, insert_hole_d * 0.72);
+        cs_head_d = insert_hole_d * 1.9;
+        cs_depth  = min(part_h * 0.55, (cs_head_d - insert_hole_d) / 2);
+        hs_depth  = min(part_h - 0.8, insert_heatset_depth);
+
+        // Resolve pocket side: "boss_side" (+Z top) vs "flange_side" (Z=0 bottom)
+        eff_nut_side = (insert_hole_side != "auto")
+            ? insert_hole_side
+            : ((role == "snap_fit") ? "flange_side" : "boss_side");
+        eff_cs_side  = (insert_hole_side != "auto")
+            ? insert_hole_side
+            : ((role == "snap_fit") ? "flange_side" : "boss_side");
+        eff_hs_side  = (insert_hole_side != "auto")
+            ? insert_hole_side
+            : ((role == "snap_fit") ? "flange_side" : "boss_side");
+
+        for (hx = insert_hole_xs()) {
+            translate([hx, 0, 0]) {
+                if (insert_hole_type == "through") {
+                    translate([0, 0, -eps])
+                        cylinder(d = insert_hole_d, h = part_h + 2 * eps);
+
+                } else if (insert_hole_type == "countersunk") {
+                    translate([0, 0, -eps])
+                        cylinder(d = insert_hole_d, h = part_h + 2 * eps);
+                    if (role != "clamp_back") {
+                        if (eff_cs_side == "flange_side") {
+                            translate([0, 0, -eps])
+                                cylinder(d1 = cs_head_d, d2 = insert_hole_d, h = cs_depth + eps);
+                        } else {
+                            translate([0, 0, part_h - cs_depth])
+                                cylinder(d1 = insert_hole_d, d2 = cs_head_d, h = cs_depth + eps);
+                        }
+                    }
+
+                } else if (insert_hole_type == "hex_nut") {
+                    translate([0, 0, -eps])
+                        cylinder(d = insert_hole_d, h = part_h + 2 * eps);
+                    if (role == "clamp_front") {
+                        // Front clamp plate gets matching countersink on outer face
+                        translate([0, 0, part_h - cs_depth])
+                            cylinder(d1 = insert_hole_d, d2 = cs_head_d, h = cs_depth + eps);
+                    } else if (role == "clamp_back") {
+                        // Back clamp plate holds hex nut on outer face (Z=0) unless overridden
+                        if (insert_hole_side == "boss_side") {
+                            translate([0, 0, part_h - nut_depth])
+                                cylinder(r = nut_r_cir, h = nut_depth + eps, $fn = 6);
+                        } else {
+                            translate([0, 0, -eps])
+                                cylinder(r = nut_r_cir, h = nut_depth + eps, $fn = 6);
+                        }
+                    } else {
+                        if (eff_nut_side == "flange_side") {
+                            translate([0, 0, -eps])
+                                cylinder(r = nut_r_cir, h = nut_depth + eps, $fn = 6);
+                        } else {
+                            translate([0, 0, part_h - nut_depth])
+                                cylinder(r = nut_r_cir, h = nut_depth + eps, $fn = 6);
+                        }
+                    }
+
+                } else if (insert_hole_type == "heat_set") {
+                    if (role == "clamp_back") {
+                        translate([0, 0, -eps])
+                            cylinder(d = insert_hole_d, h = part_h + 2 * eps);
+                    } else if (eff_hs_side == "flange_side") {
+                        translate([0, 0, -eps])
+                            cylinder(d = insert_heatset_d, h = hs_depth + eps);
+                        translate([0, 0, -eps])
+                            cylinder(d1 = insert_heatset_d + 0.8, d2 = insert_heatset_d, h = 0.6 + eps);
+                    } else {
+                        translate([0, 0, part_h - hs_depth])
+                            cylinder(d = insert_heatset_d, h = hs_depth + eps);
+                        translate([0, 0, part_h - 0.6])
+                            cylinder(d1 = insert_heatset_d, d2 = insert_heatset_d + 0.8, h = 0.6 + eps);
+                    }
+                }
+            }
+        }
+    }
+}
+
+// Inverted rib-mating relief groove along X carved downward from z_top (support-free on +Z face)
+module insert_rib_groove_x_3d(len_x, rib_base_w, z_top) {
+    g_h    = rib_height + insert_rib_gap;
+    w_open = rib_base_w + 2 * insert_rib_gap;
+    w_bot  = (rib_profile == "triangle")
+        ? max(0.8, 2 * insert_rib_gap)
+        : (rib_profile == "trapezoid")
+            ? max(0.8, rib_base_w * min(max(0.1, rib_top_ratio), 0.98) + 2 * insert_rib_gap)
+            : w_open;
+    pts = [
+        [-w_bot  / 2, z_top - g_h],
+        [ w_bot  / 2, z_top - g_h],
+        [ w_open / 2, z_top + eps],
+        [-w_open / 2, z_top + eps]
+    ];
+    rotate([90, 0, 90])
+        linear_extrude(height = len_x, center = true)
+            polygon(pts);
+}
+
+// All backplate rib relief channels matching active panel rib_direction / pitch
+module insert_rib_relief_channels_3d(z_top) {
+    if (ins_ribs_active && insert_rib_clearance == "auto") {
+        // Horizontal X-ribs sit along y = ±pitch_y / 2 (between MOLLE rows)
+        if (ins_has_x_rib) {
+            for (sy = [-1, 1]) {
+                translate([0, sy * (pitch_y / 2), 0])
+                    insert_rib_groove_x_3d(ins_flange_w + 4.0, ins_w_x_bar, z_top);
+            }
+        }
+        // Vertical Y-ribs sit along inter-column bars and outer left/right bars
+        if (ins_has_y_rib) {
+            if (ins_cols >= 2) {
+                for (c = [0 : ins_cols - 2]) {
+                    vx = (c + 0.5 - (ins_cols - 1) / 2) * pitch_x;
+                    translate([vx, 0, 0])
+                        rotate([0, 0, 90])
+                            insert_rib_groove_x_3d(ins_flange_h + 4.0, ins_w_y_bar, z_top);
+                }
+            }
+            outer_vx = ((ins_cols - 1) / 2 + 0.5) * pitch_x;
+            for (sx = [-1, 1]) {
+                translate([sx * outer_vx, 0, 0])
+                    rotate([0, 0, 90])
+                        insert_rib_groove_x_3d(ins_flange_h + 4.0, ins_w_y_bar, z_top);
+            }
+        }
+    }
+}
+
+// Single compliant snap-fit arm:
+// - Straight outer shank reaches past panel_thickness (+ insert_snap_z_clearance) BEFORE barb flares out
+// - Recessed root (z_root < z_base) increases beam length L to cut bending strain
+// - Tapered thickness (arm_t_root -> arm_t_tip) + outer root chamfer eliminate 90-deg stress concentration
+module snap_clip_arm_3d(x_outer, z_base, z_snap, arm_y_w, hook_len = insert_snap_hook, arm_t_root = 1.9, z_root = 1.2) {
+    hook       = min(max(0.5, hook_len), 2.5);
+    arm_t_tip  = max(1.1, arm_t_root * 0.7);
+    z_ledge    = z_snap + max(0, insert_snap_z_clearance);
+    bevel_h    = hook * 0.85;  // ~49-deg printable overhang
+    tip_flat_h = 0.35;
+    lead_h     = hook * 1.6;   // smooth ~32-deg insertion ramp
+    z_top      = z_ledge + bevel_h + tip_flat_h + lead_h;
+    outer_fil  = min(0.55, max(0.3, eff_bot_ch));
+
+    // 2D profile in XZ plane (X = outward, Y = Z height)
+    pts = [
+        [x_outer - arm_t_root, z_root - eps],
+        [x_outer,              z_root - eps],
+        [x_outer,              z_base - eps],
+        [x_outer + outer_fil,  z_base - eps],
+        [x_outer,              z_base + outer_fil],
+        [x_outer,              z_ledge],
+        [x_outer + hook,       z_ledge + bevel_h],
+        [x_outer + hook,       z_ledge + bevel_h + tip_flat_h],
+        [x_outer - 0.15,       z_top],
+        [x_outer - arm_t_tip,  z_top]
+    ];
+    rotate([90, 0, 0])
+        linear_extrude(height = arm_y_w, center = true)
+            polygon(pts);
+}
+
+// Rounded U-bottom relief slot along Y (for ±X snap arms) to eliminate 90-deg root notch
+module snap_relief_slot_y_3d(cx, width_x, span_y, z_root, z_top) {
+    r_bot = width_x / 2;
+    z_cyl = z_root + r_bot;
+    translate([cx, 0, 0]) {
+        translate([-width_x / 2, -span_y / 2, z_cyl])
+            cube([width_x, span_y, max(0.5, z_top - z_cyl)]);
+        translate([0, 0, z_cyl])
+            rotate([90, 0, 0])
+                cylinder(r = r_bot, h = span_y, center = true);
+    }
+}
+
+// Complete parametric MOLLE Slot Insert generator
+module molle_slot_insert() {
+    base_h      = insert_base_thickness;
+    back_base_h = ins_back_base_h;
+    fl_ch       = min(0.4, base_h * 0.25);
+    back_fl_ch  = min(0.4, back_base_h * 0.25);
+
+    if (insert_mount_style == "drop_in") {
+        boss_h_z = (insert_extra_height > eps)
+            ? (panel_thickness + insert_extra_height)
+            : max(1.0, panel_thickness - insert_clamp_gap);
+        total_h  = back_base_h + boss_h_z;
+
+        difference() {
+            union() {
+                // Backing flange on build plate with automatic rib relief channels on mating (+Z) face
+                difference() {
+                    extrude_chamfered_plate(back_base_h, back_fl_ch, back_fl_ch)
+                        insert_flange_2d();
+                    insert_rib_relief_channels_3d(back_base_h);
+                }
+
+                // Slot-matching boss(es)
+                translate([0, 0, back_base_h - eps])
+                    extrude_chamfered_plate(boss_h_z + eps, 0, 0.4)
+                        insert_bosses_2d();
+
+                // Continuous flat mounting pad above panel face when extra_height > 0 & multi-col
+                if (insert_extra_height > eps && ins_cols >= 2) {
+                    pad_w = (ins_cols - 1) * pitch_x + ins_boss_w;
+                    translate([0, 0, back_base_h + panel_thickness - eps])
+                        extrude_chamfered_plate(insert_extra_height + eps, 0, 0.4)
+                            rounded_rect_2d(pad_w, ins_boss_h, ins_boss_r);
+                }
+            }
+            insert_holes_3d(total_h, "single");
+        }
+
+    } else if (insert_mount_style == "clamp_both") {
+        // Piece 1: Backplate + clamping boss (recessed slightly under panel_thickness, rib-relieved)
+        boss_h_z = max(1.0, panel_thickness - insert_clamp_gap);
+        back_h   = back_base_h + boss_h_z;
+
+        difference() {
+            union() {
+                difference() {
+                    extrude_chamfered_plate(back_base_h, back_fl_ch, back_fl_ch)
+                        insert_flange_2d();
+                    insert_rib_relief_channels_3d(back_base_h);
+                }
+                translate([0, 0, back_base_h - eps])
+                    extrude_chamfered_plate(boss_h_z + eps, 0, 0.4)
+                        insert_bosses_2d();
+            }
+            insert_holes_3d(back_h, "clamp_back");
+        }
+
+        // Piece 2: Front clamp plate (placed side-by-side along +Y, carries extra_height standoff)
+        front_h = base_h + insert_extra_height;
+        translate([0, ins_flange_h + 8.0, 0])
+            difference() {
+                extrude_chamfered_plate(front_h, fl_ch, fl_ch)
+                    insert_flange_2d();
+                insert_holes_3d(front_h, "clamp_front");
+            }
+
+    } else { // "snap_fit"
+        // Base sits on front face (carries extra_height standoff); clips push through to back
+        front_base_h = base_h + insert_extra_height;
+        z_snap       = front_base_h + ins_snap_z_span;
+        // Recess clip root into flange (keeping >=1.2mm solid bottom wall) to lengthen beam & cut strain
+        z_root       = max(1.2, front_base_h - min(2.0, max(0, front_base_h - 1.2)));
+        use_snap_x   = (ins_eff_snap_axis == "x" || ins_eff_snap_axis == "xy");
+        use_snap_y   = (ins_eff_snap_axis == "y" || ins_eff_snap_axis == "xy");
+
+        arm_t_x      = 1.9;
+        flex_gap_x   = 1.8;
+        arm_y_w      = min(ins_boss_h * (use_snap_y ? 0.52 : 0.65), 14.0);
+        cut_y_span   = use_snap_y ? (arm_y_w + 1.6) : (ins_boss_h + 2.0);
+        outer_bx     = ((ins_cols - 1) / 2) * pitch_x + ins_boss_w / 2;
+
+        arm_t_y      = min(1.9, max(1.2, ins_boss_h * 0.24));
+        flex_gap_y   = min(1.8, max(1.1, (ins_boss_h - 2 * arm_t_y) * 0.5));
+        arm_x_w      = min(ins_boss_w * (use_snap_x ? 0.45 : 0.6), 16.0);
+        cut_x_span   = use_snap_x ? (arm_x_w + 1.6) : (ins_boss_w + 2.0);
+        outer_by     = ins_boss_h / 2;
+        cut_z_top    = z_snap + 4.0;
+
+        difference() {
+            union() {
+                // Front face plate + alignment boss(es) with recessed U-bottom relief grooves
+                difference() {
+                    union() {
+                        extrude_chamfered_plate(front_base_h, fl_ch, fl_ch)
+                            insert_flange_2d();
+                        translate([0, 0, front_base_h - eps])
+                            linear_extrude(height = panel_thickness + eps)
+                                insert_bosses_2d();
+                    }
+
+                    if (use_snap_x) {
+                        for (sx = [-1, 1]) {
+                            // U-bottom flex relief slot recessed into flange (zero 90-deg root notch)
+                            slot_cx = sx * (outer_bx - arm_t_x - flex_gap_x / 2);
+                            snap_relief_slot_y_3d(slot_cx, flex_gap_x, cut_y_span, z_root, cut_z_top);
+                            // Clear boss end above flange so only tapered snap_clip_arm_3d occupies arm zone
+                            end_cx = sx * (outer_bx - arm_t_x / 2);
+                            translate([end_cx - (arm_t_x + 0.4) / 2, -cut_y_span / 2, front_base_h - eps])
+                                cube([arm_t_x + 0.4, cut_y_span, panel_thickness + 2.0]);
+                        }
+                    }
+
+                    if (use_snap_y) {
+                        for (c = [0 : ins_cols - 1]) {
+                            bx = (c - (ins_cols - 1) / 2) * pitch_x;
+                            translate([bx, 0, 0])
+                                rotate([0, 0, 90])
+                                    for (sy = [-1, 1]) {
+                                        slot_cy = sy * (outer_by - arm_t_y - flex_gap_y / 2);
+                                        snap_relief_slot_y_3d(slot_cy, flex_gap_y, cut_x_span, z_root, cut_z_top);
+                                        end_cy = sy * (outer_by - arm_t_y / 2);
+                                        translate([end_cy - (arm_t_y + 0.4) / 2, -cut_x_span / 2, front_base_h - eps])
+                                            cube([arm_t_y + 0.4, cut_x_span, panel_thickness + 2.0]);
+                                    }
+                        }
+                    }
+                }
+
+                // Compliant snap-fit arms along ±X outer ends
+                if (use_snap_x) {
+                    snap_clip_arm_3d(outer_bx, front_base_h, z_snap, arm_y_w, ins_eff_hook_x, arm_t_x, z_root);
+                    mirror([1, 0, 0])
+                        snap_clip_arm_3d(outer_bx, front_base_h, z_snap, arm_y_w, ins_eff_hook_x, arm_t_x, z_root);
+                }
+
+                // Compliant snap-fit arms along ±Y sides (per spanned column)
+                if (use_snap_y) {
+                    for (c = [0 : ins_cols - 1]) {
+                        bx = (c - (ins_cols - 1) / 2) * pitch_x;
+                        translate([bx, 0, 0]) {
+                            rotate([0, 0, 90])
+                                snap_clip_arm_3d(outer_by, front_base_h, z_snap, arm_x_w, ins_eff_hook_y, arm_t_y, z_root);
+                            rotate([0, 0, -90])
+                                snap_clip_arm_3d(outer_by, front_base_h, z_snap, arm_x_w, ins_eff_hook_y, arm_t_y, z_root);
+                        }
+                    }
+                }
+            }
+
+            insert_holes_3d(front_base_h + panel_thickness, "snap_fit");
+        }
+    }
+}
+
+// ============================================================================
+// Main Assembly & Output Router
 // ============================================================================
 module moto_molle_panel() {
     union() {
@@ -905,4 +1446,12 @@ module moto_molle_panel() {
     }
 }
 
-moto_molle_panel();
+if (render_mode == "panel") {
+    moto_molle_panel();
+} else if (render_mode == "insert") {
+    molle_slot_insert();
+} else { // "both_plate"
+    moto_molle_panel();
+    translate([x_max + ins_flange_w / 2 + 12.0, 0, 0])
+        molle_slot_insert();
+}
